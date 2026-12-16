@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+/* Глобальные стили приложения TaskFlow */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* Плавные переходы между экранами: анимация появления контента */
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: fade-in-up 0.25s ease-out both;
+}
