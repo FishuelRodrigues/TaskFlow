@@ -56,6 +56,12 @@ export function useTask(id) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    // Для режима создания (без id) ничего грузить не нужно
+    if (!id) {
+      setTask(null);
+      setLoading(false);
+      return undefined;
+    }
     let cancelled = false;
     (async () => {
       setLoading(true);

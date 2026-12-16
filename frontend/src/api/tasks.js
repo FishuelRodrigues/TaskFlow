@@ -14,11 +14,22 @@ export async function fetchTasks(filters = {}) {
   };
   if (filters.status) params.status = filters.status;
   if (filters.overdue) params.overdue = true;
-  if (filters.categoryId) params.category_id = filters.categoryId;
-  if (filters.sort) params.sort = filters.sort;
+  // Backend не поддерживает серверную фильтрацию по категории и сортировку
+  // по приоритету — применяем их на клиенте после получения страницы.
+  // Сортировка по дедлайну совпадает с порядком backend (deadline ASC NULLS LAST).
 
   const { data } = await client.get('/tasks', { params });
-  return data;
+
+  let tasks = data.tasks || data.items || [];
+  if (filters.categoryId) {
+    tasks = tasks.filter((t) => String(t.category_id) === String(filters.categoryId));
+  }
+  if (filters.sort === 'priority') {
+    // Приоритет 3 (высокий) — выше; задачи без дедлайна идут в конец только при sort=deadline
+    tasks = [...tasks].sort((a, b) => Number(b.priority) - Number(a.priority));
+  }
+
+  return { ...data, tasks };
 }
 
 /** Одна задача по id */
