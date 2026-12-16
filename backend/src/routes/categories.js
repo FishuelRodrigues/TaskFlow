@@ -24,6 +24,8 @@ router.post('/', async (req, res) => {
 
 // List own categories with task counts.
 router.get('/', async (req, res) => {
+  // NOTE: COUNT(t.id) ignores NULLs produced by LEFT JOIN for categories
+  // without tasks, so the cast to int is safe here.
   const result = await query(
     `SELECT c.*, COUNT(t.id)::int AS task_count
      FROM categories c
