@@ -1,11 +1,29 @@
 require('dotenv').config();
 const express = require('express');
+const cors = require('cors');
 
 const authRoutes = require('./routes/auth');
 const taskRoutes = require('./routes/tasks');
 const categoryRoutes = require('./routes/categories');
 
 const app = express();
+// CORS: фронтенд (Vite на :5173) обращается к API напрямую — нужен явный разрешение.
+// Список origin'ов можно переопределить через CORS_ORIGINS (через запятую).
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Разрешаем запросы без Origin (curl, Postman) и любые мобильные устройства в локальной сети
+      if (!origin) return callback(null, true);
+      const isLan = /^http:\/\/(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+:\d+$/.test(origin);
+      if (allowedOrigins.includes(origin) || isLan) return callback(null, true);
+      return callback(new Error('Not allowed by CORS'));
+    },
+  })
+);
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {

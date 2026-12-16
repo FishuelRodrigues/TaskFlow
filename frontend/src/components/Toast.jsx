@@ -1,25 +1,33 @@
 import { useEffect, useState } from 'react';
 
-// Простые toast-уведомления: модульный стор без внешних зависимостей
-let listeners = [];
+// Простые toast-уведомления: модульный стор без внешних зависимостей.
+// ВАЖНО: сообщения и подписчики на перерисовку хранятся в РАЗНЫХ массивах.
+// (Раньше они лежали в одном списке `listeners`, из-за чего notify() пытался
+// вызвать объект сообщения как функцию -> "l is not a function", а filter()
+// удалял не те элементы -> тосты «Задача создана» не исчезали.)
+let messages = [];
+let subscribers = [];
 let nextId = 1;
 
 /** Показать toast: type = 'success' | 'error' | 'info' */
 export function toast(message, type = 'success') {
   const item = { id: nextId++, message, type };
-  listeners = [...listeners, item];
+  messages = [...messages, item];
   notify();
   // Автоскрытие через 3.5 секунды
   setTimeout(() => dismiss(item.id), 3500);
 }
 
 function dismiss(id) {
-  listeners = listeners.filter((t) => t.id !== id);
+  messages = messages.filter((m) => m.id !== id);
   notify();
 }
 
 function notify() {
-  listeners.forEach((l) => l());
+  // Вызываем только подписчиков-функции; guard на typeof — дополнительная защита
+  subscribers.forEach((fn) => {
+    if (typeof fn === 'function') fn();
+  });
 }
 
 const TYPE_STYLES = {
@@ -32,10 +40,12 @@ export default function ToastContainer() {
   const [items, setItems] = useState([]);
 
   useEffect(() => {
-    const listener = () => setItems([...listeners]);
-    listeners = [...listeners, listener];
+    const listener = () => setItems([...messages]);
+    subscribers = [...subscribers, listener];
+    // При монтировании подхватываем уже существующие сообщения
+    setItems([...messages]);
     return () => {
-      listeners = listeners.filter((l) => l !== listener);
+      subscribers = subscribers.filter((fn) => fn !== listener);
     };
   }, []);
 
