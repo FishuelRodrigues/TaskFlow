@@ -17,24 +17,29 @@ router.post('/register', async (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 8 characters' });
   }
 
-  const existing = await query('SELECT id FROM users WHERE email = $1', [email]);
-  if (existing.rowCount > 0) {
-    return res.status(409).json({ error: 'Email already registered' });
+  try {
+    const existing = await query('SELECT id FROM users WHERE email = $1', [email]);
+    if (existing.rowCount > 0) {
+      return res.status(409).json({ error: 'Email already registered' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const result = await query(
+      'INSERT INTO users (email, password_hash, device_token) VALUES ($1, $2, $3) RETURNING id, email, created_at',
+      [email, passwordHash, device_token || null]
+    );
+
+    const user = result.rows[0];
+    const token = signToken(user.id);
+
+    return res.status(201).json({
+      user: { id: user.id, email: user.email },
+      token,
+    });
+  } catch (err) {
+    console.error('POST /api/auth/register failed:', err);
+    return res.status(500).json({ error: 'Internal server error' });
   }
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  const result = await query(
-    'INSERT INTO users (email, password_hash, device_token) VALUES ($1, $2, $3) RETURNING id, email, created_at',
-    [email, passwordHash, device_token || null]
-  );
-
-  const user = result.rows[0];
-  const token = signToken(user.id);
-
-  return res.status(200).json({
-    user: { id: user.id, email: user.email },
-    token,
-  });
 });
 
 router.post('/login', async (req, res) => {
@@ -44,26 +49,31 @@ router.post('/login', async (req, res) => {
     return res.status(400).json({ error: 'Email and password are required' });
   }
 
-  const result = await query('SELECT * FROM users WHERE email = $1', [email]);
-  if (result.rowCount === 0) {
-    return res.status(401).json({ error: 'Invalid credentials' });
-  }
+  try {
+    const result = await query('SELECT * FROM users WHERE email = $1', [email]);
+    if (result.rowCount === 0) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
 
-  const user = result.rows[0];
-  const matches = await bcrypt.compare(password, user.password_hash);
-  if (!matches) {
-    return res.status(401).json({ error: 'Invalid credentials' });
-  }
+    const user = result.rows[0];
+    const matches = await bcrypt.compare(password, user.password_hash);
+    if (!matches) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
 
-  if (device_token) {
-    await query('UPDATE users SET device_token = $1 WHERE id = $2', [device_token, user.id]);
-  }
+    if (device_token) {
+      await query('UPDATE users SET device_token = $1 WHERE id = $2', [device_token, user.id]);
+    }
 
-  const token = signToken(user.id);
-  return res.json({
-    user: { id: user.id, email: user.email },
-    token,
-  });
+    const token = signToken(user.id);
+    return res.json({
+      user: { id: user.id, email: user.email },
+      token,
+    });
+  } catch (err) {
+    console.error('POST /api/auth/login failed:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 module.exports = router;

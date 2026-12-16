@@ -71,7 +71,8 @@ router.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: 'Category not found' });
   }
 
-  await query('DELETE FROM tasks WHERE category_id = $1', [req.params.id]);
+  // FK is ON DELETE SET NULL, so the tasks are detached automatically —
+  // deleting them here would destroy user data.
   await query('DELETE FROM categories WHERE id = $1', [req.params.id]);
 
   return res.status(204).send();

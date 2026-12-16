@@ -12,3 +12,5 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON tasks(user_id);
+-- Supports overdue/upcoming-task queries that filter and sort by deadline.
+CREATE INDEX IF NOT EXISTS idx_tasks_deadline ON tasks(deadline);

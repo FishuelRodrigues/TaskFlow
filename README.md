@@ -104,3 +104,10 @@ npm install
 cp .env.example .env   # заполнить DATABASE_URL / JWT_SECRET
 npm run dev            # node --watch
 ```
+
+> ⚠️ **Security notice:** the previous hardcoded development JWT secret
+> (`secret123`) is considered **compromised and rotated**. The server now
+> reads `JWT_SECRET` from the environment and refuses to start without a
+> strong value (≥ 32 chars). All tokens signed with the old secret are
+> invalid — users must log in again. Generate a new one, e.g.:
+> `openssl rand -hex 32`
