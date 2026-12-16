@@ -62,6 +62,12 @@ router.get('/', async (req, res) => {
     sql += ` AND status = $${params.length}`;
   }
 
+  // Free-text search across title and description (case-insensitive).
+  if (req.query.q && req.query.q.trim()) {
+    params.push(`%${req.query.q.trim()}%`);
+    sql += ` AND (title ILIKE $${params.length} OR description ILIKE $${params.length})`;
+  }
+
   if (req.query.overdue === 'true') {
     sql += ` AND deadline < NOW() AND status <> $${params.length + 1}`;
     params.push('done');
