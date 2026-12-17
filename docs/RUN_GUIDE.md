@@ -1,116 +1,154 @@
-# TaskFlow — Инструкция по запуску (для участников проекта)
+# TaskFlow — инструкция по запуску
 
-Документ рассчитан на разработчика/QA, который получил доступ к репозиторию
-и хочет поднять backend локально и прогнать запросы.
+Инструкция для Windows (PowerShell) и других систем. Проект состоит из backend
+(Node.js/Express), PostgreSQL и frontend (React/Vite). Android-приложение
+собирается из frontend через Capacitor.
 
----
+## 1. Что установить
 
-## 1. Что нужно установить
+- Git.
+- Docker Desktop с Compose V2 — для backend и PostgreSQL.
+- Node.js 20 LTS — для frontend.
+- Для Android: Android Studio, Android SDK Platform 34 и JDK 17.
 
-| Приложение        | Зачем                                   | Как проверить          |
-|-------------------|------------------------------------------|------------------------|
-| Docker Desktop    | Контейнеры: PostgreSQL 15 + Node.js API | `docker --version`     |
-| Git               | Клонирование репозитория                | `git --version`        |
-| Postman (опционально) | Тестирование REST API                | —                      |
+## 2. Получение проекта и запуск backend
 
-Node.js и PostgreSQL **отдельно ставить не нужно** — всё живёт в контейнерах.
-
-Windows/macOS: скачайте Docker Desktop с docker.com и запустите его
-(в настройках включён Compose V2). Linux: `sudo apt install docker.io docker-compose-plugin`.
-
-## 2. Шаги запуска
-
-Откройте терминал (PowerShell / Terminal) и выполните по порядку:
-
-```bash
-# 1) Клонируем репозиторий (URL возьмите из GitHub, кнопка Code -> HTTPS)
-git clone https://github.com/<ваш-логин>/taskflow.git
-cd taskflow
-
-# 2) Переключаемся на нужную ветку (dev — текущая рабочая)
-git checkout dev
-
-# 3) Создаём файл с переменными окружения из шаблона
-cp backend/.env.example .env
+```powershell
+git clone https://github.com/FishuelRodrigues/TaskFlow.git
+cd TaskFlow
+git checkout feature/final-practice-completion
+Copy-Item backend/.env.example .env
 ```
 
-Затем откройте файл `.env` в любом редакторе (VS Code, Блокнот) и заполните:
+Откройте корневой файл `.env`. Установите `JWT_SECRET` в случайную строку
+не короче 32 символов. Например, в PowerShell:
 
-```ini
-JWT_SECRET=какая-то-длинная-случайная-строка   # например вывод `openssl rand -hex 32`
-PORT=3000
-POSTGRES_USER=taskflow
-POSTGRES_PASSWORD=taskflow_pass
-POSTGRES_DB=taskflow
-DATABASE_URL=postgres://taskflow:taskflow_pass@localhost:5432/taskflow
+```powershell
+$secret = -join ((1..4 | ForEach-Object {
+  [guid]::NewGuid().ToString("N")
+}))
 ```
 
-Файл `.env` находится в корне репозитория (рядом с docker-compose.yml).
-Он добавлен в .gitignore — коммитить его нельзя.
+Сохраните значение в `.env`. Не публикуйте и не отправляйте этот файл.
+Параметры PostgreSQL в примере предназначены для локальной разработки.
 
-```bash
-# 4) Собираем образы и поднимаем оба контейнера (БД + API)
+Запустите Docker Desktop, затем из корня проекта:
+
+```powershell
 docker compose up --build
 ```
 
-При первом запуске Docker скачает образы `postgres:15` и `node:20-alpine` — это нормально.
-Дождитесь строки в логе:
+Проверка в браузере: `http://localhost:3000/api/health`.
+Ожидаемый ответ: `{"status":"ok","service":"taskflow-api"}`.
 
-```
-taskflow-api | TaskFlow API listening on port 3000
-```
+При первом запуске PostgreSQL применяет SQL-файлы из `backend/migrations`.
+Для остановки нажмите Ctrl+C, затем выполните `docker compose down`.
+Не используйте `docker compose down -v`, если хотите сохранить данные БД.
 
-Миграции (`backend/migrations/001..003.sql`) применятся автоматически при старте БД.
+## 3. Запуск frontend в браузере
 
-## 3. Проверка, что всё работает
+В новом окне PowerShell:
 
-В новом терминале:
-
-```bash
-curl http://localhost:3000/api/health
-# ожидаем: {"status":"ok","service":"taskflow-api"}
-
-curl -X POST http://localhost:3000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"email":"qa@example.com","password":"SuperSecret123"}'
-# ожидаем JSON с полем token
+```powershell
+cd frontend
+Copy-Item .env.example .env
 ```
 
-Остановка сервера: `Ctrl+C` в терминале с compose.
-Полная остановка с удалением данных БД: `docker compose down -v`.
+В `frontend/.env` для запуска на этом же компьютере оставьте:
 
-## 4. Тестирование через Postman
+```ini
+VITE_API_URL=http://localhost:3000
+```
 
-1. Откройте Postman → **Import** → перетащите файл `postman/postman_collection.json`
-   (он лежит в репозитории в папке `postman/`).
-2. Выберите импортированную коллекцию → вкладка **Variables** → убедитесь,
-   что `baseUrl = http://localhost:3000`.
-3. Запустите папку **Auth** → запрос **Register** (или **Login**): скрипт теста
-   сам сохранит JWT в переменную коллекции `token`.
-4. Далее по порядку запускайте запросы из папок **Tasks** и **Categories** —
-   они подставляют `{{token}}`, `{{taskId}}`, `{{categoryId}}` автоматически.
-5. Быстрый прогон всей цепочки: нажмите **Run collection** (правый верхний угол коллекции).
+Затем:
 
-Ожидаемые коды: register 200/201, CRUD задач 200, создание категории 201,
-удаление 204, запрос без токена — 401.
+```powershell
+npm install
+npm run dev
+```
 
-## 5. Частые проблемы
+Откройте адрес Vite, который появится в терминале (обычно
+`http://localhost:5173`).
 
-| Симптом | Решение |
-|---------|---------|
-| `port is already allocated` / 5432 или 3000 заняты | Освободите порт или поменяйте в `.env` `PORT` и в docker-compose.yml маппинг 5432 |
-| api падает с `connection refused db:5432` | Дождитесь healthy-статуса БД; пересоберите: `docker compose up --build` |
-| Изменения в SQL не применяются | Это init-скрипты, они выполняются только на пустой volumе: `docker compose down -v && docker compose up --build` |
-| Старая ветка/код | `git pull origin dev` |
+## 4. Сборка и установка Android-приложения
 
-## 6. Работа с git (как у нас в команде)
+Для установки на телефон по APK и backend должны быть доступны из одной
+локальной Wi-Fi сети. Узнайте IPv4-адрес компьютера командой
+`ipconfig` и найдите адрес активного Wi-Fi адаптера.
 
-- Все изменения — через feature-ветку и Pull Request в `dev`:
-  ```bash
-  git checkout -b feature/task-list-devices dev
-  # ... работа ...
-  git commit -m "feat: ..."   # Conventional Commits
-  git push origin feature/task-list-devices
-  # затем создать PR на github.com -> Compare & pull request -> base: dev
-  ```
-- `dev` мержится в `main` только через PR после code review.
+Измените `frontend/.env`:
+
+```ini
+VITE_API_URL=http://АДРЕС_КОМПЬЮТЕРА:3000
+```
+
+Например, если IPv4 компьютера `192.168.1.50`, используйте
+`http://192.168.1.50:3000`. Не указывайте localhost: внутри телефона
+localhost указывает на сам телефон.
+
+Перед сборкой проверьте на телефоне в браузере
+`http://АДРЕС_КОМПЬЮТЕРА:3000/api/health`. Если страница не открывается,
+проверьте Wi-Fi сеть и разрешите входящие подключения к TCP-порту 3000
+в брандмауэре Windows.
+
+Далее в PowerShell:
+
+```powershell
+cd frontend
+npm install
+npm run android:apk
+```
+
+APK создаётся по пути
+`frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
+Перенесите его на телефон, откройте файл и разрешите установку для выбранного
+приложения-файлового менеджера, если Android запросит это разрешение.
+
+## 5. Запуск через Android Studio
+
+```powershell
+cd frontend
+npm install
+npm run android:sync
+npm run android:open
+```
+
+В Android Studio дождитесь завершения Gradle Sync. Включите на телефоне
+режим разработчика и USB debugging, подключите его кабелем, подтвердите
+доверие компьютеру на телефоне и нажмите Run в Android Studio.
+
+## 6. Проверка API
+
+После запуска backend откройте `http://localhost:3000/api/health`.
+Зарегистрируйте пользователя через экран приложения. Пароль должен быть
+не короче 8 символов. После входа проверьте создание, изменение, завершение
+и удаление задачи, а также создание категории.
+
+## 7. Важные ограничения текущей сборки
+
+- Для работы приложения на телефоне backend должен быть доступен по адресу,
+  записанному в `VITE_API_URL` во время сборки. Компьютер и телефон должны
+  иметь сетевую доступность друг к другу.
+- Локальный HTTP подходит только для разработки в доверенной сети.
+  Для публичного доступа нужен сервер с HTTPS.
+- Нативные Firebase push-уведомления пока не настроены. Для них требуются
+  Firebase-проект, Android-конфигурация и серверные секреты; установка APK
+  сама по себе push не включает.
+- Не добавляйте `.env`, ключи Firebase или service-account JSON в Git.
+
+## 8. Частые проблемы
+
+| Проблема | Что проверить |
+|---|---|
+| API не запускается с ошибкой JWT_SECRET | В корневом .env должен быть секрет длиной не менее 32 символов |
+| На телефоне не загружаются задачи | VITE_API_URL должен содержать IPv4 компьютера, а не localhost; после изменения пересоберите APK |
+| /api/health недоступен с телефона | Одна Wi-Fi сеть, Docker запущен, входящий TCP-порт 3000 разрешён в брандмауэре |
+| Gradle не находит Java | Установите JDK 17 и настройте JAVA_HOME |
+| После изменения frontend отображается старая версия | Выполните npm run android:sync и пересоберите/переустановите APK |
+| Регистрация отклоняет пароль | Минимальная длина — 8 символов |
+
+## 9. Git
+
+Изменения этой доработки подготовлены в ветке
+`feature/final-practice-completion`. Перед объединением с main проверьте
+Pull Request и результаты сборки/проверки на своём компьютере.
