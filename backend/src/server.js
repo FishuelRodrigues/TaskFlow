@@ -20,6 +20,7 @@ app.use(
       if (!origin) return callback(null, true);
       const isLan = /^http:\/\/(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+:\d+$/.test(origin);
       if (allowedOrigins.includes(origin) || isLan) return callback(null, true);
+      if (origin === 'http://localhost') return callback(null, true);
       return callback(new Error('Not allowed by CORS'));
     },
   })
@@ -64,3 +65,5 @@ const server = app.listen(PORT, () => {
 });
 
 module.exports = app;
+
+
