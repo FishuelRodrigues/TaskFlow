@@ -7,8 +7,8 @@ Android-клиент на Capacitor.
 ## Технологии
 
 - Frontend: React 18, Vite, Tailwind CSS, React Router, Capacitor 6.
-- Backend: Node.js 20, Express 4, PostgreSQL 15, JWT, bcrypt.
-- Android: Capacitor WebView и Gradle-проект.
+- Backend: Node.js 20, Express 4, PostgreSQL 15, JWT, bcrypt, Firebase Admin.
+- Android: Capacitor WebView, Firebase Cloud Messaging и Gradle-проект.
 
 ## Быстрый запуск backend
 
@@ -21,7 +21,9 @@ Copy-Item backend/.env.example .env
 ```
 
 В корневом `.env` замените `JWT_SECRET` случайной строкой не короче
-32 символов. Затем запустите:
+32 символов. Для FCM положите секрет Firebase Admin в корень проекта
+под именем `firebase-service-account.json`. Не коммитьте этот файл.
+Затем запустите:
 
 ```powershell
 docker compose up --build
@@ -72,6 +74,8 @@ APK будет создан в
 ## API
 
 - `POST /api/auth/register`, `POST /api/auth/login`
+- `POST/DELETE /api/auth/device-token`
+- `POST /api/auth/test-notification`
 - `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/:id`
 - `GET/POST /api/categories`, `PUT/DELETE /api/categories/:id`
 
@@ -81,10 +85,10 @@ APK будет создан в
 
 ## Push-уведомления
 
-Нативная доставка push через Firebase Cloud Messaging пока не подключена.
-Для неё нужны Firebase-проект, Android-конфигурация и секреты сервисного
-аккаунта на backend. Не добавляйте секреты и приватные конфигурации в Git.
-См. раздел Push в [docs/ANDROID.md](docs/ANDROID.md).
+Добавлена базовая интеграция Android push через Firebase Cloud Messaging:
+получение FCM-токена, привязка к аккаунту и тестовая отправка через Firebase
+Admin. Автоматические напоминания о сроках задач ещё не реализованы.
+Инструкция по настройке и проверке: [docs/ANDROID.md](docs/ANDROID.md).
 
 ## Переменные окружения
 
