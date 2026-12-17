@@ -1,113 +1,92 @@
-# TaskFlow — Планировщик задач (этап 2: Backend API)
+# TaskFlow — планировщик задач
 
-Веб-планировщик задач с push-уведомлениями о просроченных задачах.
-Этот репозиторий содержит backend-часть: Node.js + Express + PostgreSQL 15, запуск через Docker Compose.
+TaskFlow — приложение для управления личными задачами и категориями.
+Проект включает React/Vite frontend, Node.js/Express API, PostgreSQL и
+Android-клиент на Capacitor.
 
 ## Технологии
 
-- Node.js 20 (Express 4)
-- PostgreSQL 15 (сырой SQL через `pg`, без ORM)
-- JWT-аутентификация, bcrypt (12 раундов)
-- Docker / docker-compose
+- Frontend: React 18, Vite, Tailwind CSS, React Router, Capacitor 6.
+- Backend: Node.js 20, Express 4, PostgreSQL 15, JWT, bcrypt.
+- Android: Capacitor WebView и Gradle-проект.
 
-## Быстрый старт
+## Быстрый запуск backend
 
-Требуется установленный Docker Desktop (или Docker Engine + docker compose plugin).
+Требуется Docker Desktop с Docker Compose V2.
 
-```bash
-# 1. Клонировать репозиторий
-git clone <URL_репозитория> taskflow && cd taskflow
+```powershell
+git clone https://github.com/FishuelRodrigues/TaskFlow.git
+cd TaskFlow
+Copy-Item backend/.env.example .env
+```
 
-# 2. Создать файл окружения
-cp backend/.env.example .env
-# отредактируйте .env: задайте JWT_SECRET и PORT
+В корневом `.env` замените `JWT_SECRET` случайной строкой не короче
+32 символов. Затем запустите:
 
-# 3. Поднять БД и API
+```powershell
 docker compose up --build
 ```
 
-API будет доступен на `http://localhost:3000`.
-Миграции из `backend/migrations/*.sql` применяются автоматически при первом старте контейнера Postgres.
+API доступен по адресу `http://localhost:3000`.
+Проверка: `http://localhost:3000/api/health`.
 
-Остановка: `Ctrl+C`, затем `docker compose down` (с удалением данных: `docker compose down -v`).
+## Запуск frontend
 
-## Переменные окружения (.env)
+Создайте `frontend/.env` на основе `frontend/.env.example`:
 
-| Переменная        | Описание                                        | Пример                                   |
-|-------------------|--------------------------------------------------|------------------------------------------|
-| DATABASE_URL      | Строка подключения к PostgreSQL                  | postgres://taskflow:pass@db:5432/taskflow|
-| JWT_SECRET        | Секрет подписи JWT (длинная случайная строка)    | openssl rand -hex 32                     |
-| PORT              | Порт HTTP-сервера                                | 3000                                     |
-| POSTGRES_USER     | Пользователь Postgres (для compose)              | taskflow                                 |
-| POSTGRES_PASSWORD | Пароль Postgres (для compose)                    | taskflow_pass                            |
-| POSTGRES_DB       | Имя БД (для compose)                             | taskflow                                 |
-
-Файл `.env` в git не попадает (см. .gitignore). Шаблон — `backend/.env.example`.
-
-## Эндпоинты
-
-### Аутентификация
-| Метод | Путь                 | Описание                              |
-|-------|----------------------|---------------------------------------|
-| POST  | /api/auth/register   | Регистрация { email, password, device_token? } |
-| POST  | /api/auth/login      | Вход, возвращает JWT (24 часа)        |
-
-### Задачи (нужен заголовок `Authorization: Bearer <token>`)
-| Метод  | Путь            | Описание                          |
-|--------|-----------------|-----------------------------------|
-| POST   | /api/tasks      | Создать задачу                    |
-| GET    | /api/tasks      | Список своих задач (?page=&limit=&status=&overdue=true) |
-| GET    | /api/tasks/:id  | Одна задача                       |
-| PUT    | /api/tasks/:id  | Обновить задачу                   |
-| DELETE | /api/tasks/:id  | Удалить задачу                    |
-
-Поля задачи: title*, description, priority (1/2/3), status (pending/done), deadline (ISO 8601), category_id.
-
-### Категории (нужен токен)
-| Метод  | Путь                  | Описание                |
-|--------|-----------------------|-------------------------|
-| POST   | /api/categories       | Создать категорию {name}|
-| GET    | /api/categories       | Список своих категорий  |
-| PUT    | /api/categories/:id   | Переименовать          |
-| DELETE | /api/categories/:id   | Удалить (задачи отвязываются)|
-
-## Тестирование через Postman
-
-1. Откройте Postman → Import → выберите файл `postman/postman_collection.json`.
-2. В настройках коллекции (Variables) проверьте `baseUrl` (по умолчанию http://localhost:3000).
-3. Выполните **Auth → Register** (или **Login**) — токен сохранится автоматически.
-4. Запускайте папки Tasks и Categories по порядку; тесты проверяют коды ответов.
-
-## Структура проекта
-
-```
-├── docker-compose.yml
-├── backend/
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── .env.example
-│   ├── migrations/          # SQL-миграции (001..003)
-│   └── src/
-│       ├── server.js        # точка входа Express
-│       ├── db.js            # пул pg, хелпер query()
-│       ├── middleware/auth.js
-│       └── routes/          # auth.js, tasks.js, categories.js
-├── postman/postman_collection.json
-└── docs/RUN_GUIDE.md        # подробная инструкция по запуску
+```ini
+VITE_API_URL=http://localhost:3000
 ```
 
-## Разработка без Docker
+Затем:
 
-```bash
-cd backend
+```powershell
+cd frontend
 npm install
-cp .env.example .env   # заполнить DATABASE_URL / JWT_SECRET
-npm run dev            # node --watch
+npm run dev
 ```
 
-> ⚠️ **Security notice:** the previous hardcoded development JWT secret
-> (`secret123`) is considered **compromised and rotated**. The server now
-> reads `JWT_SECRET` from the environment and refuses to start without a
-> strong value (≥ 32 chars). All tokens signed with the old secret are
-> invalid — users must log in again. Generate a new one, e.g.:
-> `openssl rand -hex 32`
+Откройте локальный адрес Vite, напечатанный в терминале.
+
+## Android
+
+Для локальной установки на телефон задайте в `frontend/.env`
+IP-адрес компьютера в Wi-Fi сети вместо localhost, например
+`VITE_API_URL=http://192.168.1.50:3000`. Убедитесь, что
+`http://192.168.1.50:3000/api/health` открывается в браузере телефона.
+
+При установленных Node.js 20, JDK 17 и Android SDK выполните:
+
+```powershell
+cd frontend
+npm install
+npm run android:apk
+```
+
+APK будет создан в
+`frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
+
+Подробные шаги: [docs/RUN_GUIDE.md](docs/RUN_GUIDE.md) и
+[docs/ANDROID.md](docs/ANDROID.md).
+
+## API
+
+- `POST /api/auth/register`, `POST /api/auth/login`
+- `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/:id`
+- `GET/POST /api/categories`, `PUT/DELETE /api/categories/:id`
+
+Для задач и категорий требуется заголовок
+`Authorization: Bearer <token>`. Пароль должен быть не короче 8 символов.
+Названия задач поддерживают Unicode, включая кириллицу.
+
+## Push-уведомления
+
+Нативная доставка push через Firebase Cloud Messaging пока не подключена.
+Для неё нужны Firebase-проект, Android-конфигурация и секреты сервисного
+аккаунта на backend. Не добавляйте секреты и приватные конфигурации в Git.
+См. раздел Push в [docs/ANDROID.md](docs/ANDROID.md).
+
+## Переменные окружения
+
+Шаблон backend: `backend/.env.example` (копируется в корень проекта).
+Шаблон frontend: `frontend/.env.example`. Файлы `.env` не коммитить.
