@@ -30,6 +30,109 @@ VITE_API_URL=http://192.168.1.50:3000
 Если адрес недоступен, проверьте сеть и входящее правило брандмауэра Windows
 для TCP-порта 3000.
 
+## Firebase Cloud Messaging
+
+В проекте добавлена базовая Android-интеграция FCM:
+
+- Capacitor Push Notifications 6.
+- Запрос разрешения на уведомления в Android 13+.
+- Регистрация FCM-токена после входа и при запуске Android-приложения.
+- Привязка и отвязка токена через авторизованные API-маршруты.
+- Firebase Admin на backend и тестовая отправка уведомления самому себе.
+
+### 1. Android Firebase-конфигурация
+
+В Firebase Console зарегистрируйте Android-приложение с package ID
+`com.taskflow.app` и положите скачанный файл сюда:
+
+```text
+frontend/android/app/google-services.json
+```
+
+Не переименовывайте файл. Он исключён из Git через `.gitignore`.
+
+### 2. Секрет сервисного аккаунта для backend
+
+В Firebase Console откройте Project settings → Service accounts →
+Firebase Admin SDK → Generate new private key.
+
+Переименуйте скачанный секретный JSON в
+`firebase-service-account.json` и положите в корень проекта рядом
+с `docker-compose.yml`:
+
+```text
+TaskFlow/
+  docker-compose.yml
+  firebase-service-account.json
+```
+
+Файл содержит приватный ключ. Не отправляйте его в чаты и не добавляйте
+в GitHub. Он уже исключён из Git. В корневом `.env` оставьте:
+
+```ini
+FIREBASE_SERVICE_ACCOUNT_FILE=./firebase-service-account.json
+```
+
+Docker Compose передаёт файл контейнеру API только для чтения.
+
+### 3. Установка зависимостей и запуск
+
+В PowerShell из корня проекта:
+
+```powershell
+cd backend
+npm install
+cd ..\frontend
+npm install
+npm run android:sync
+```
+
+Затем из корня проекта пересоберите backend и запустите сервисы:
+
+```powershell
+cd ..
+docker compose up --build -d
+docker compose logs -f api
+```
+
+В логах backend должна появиться строка `Firebase Admin initialized`.
+Если файл не найден или ключ не подходит, backend выведет предупреждение.
+
+### 4. Установка и проверка на телефоне
+
+Задайте в `frontend/.env` адрес API по Wi-Fi, как описано выше.
+Соберите APK:
+
+```powershell
+cd frontend
+npm run android:apk
+```
+
+Установите APK на физический Android-телефон, откройте TaskFlow,
+войдите в аккаунт и разрешите отправку уведомлений.
+
+После регистрации токена проверьте его наличие в базе у пользователя
+(поле `users.device_token`). Затем отправьте авторизованный запрос:
+
+```http
+POST /api/auth/test-notification
+Authorization: Bearer <JWT>
+```
+
+Успешный ответ содержит `success: true` и `messageId`.
+Уведомление должно появиться на телефоне. Для проверки в фоне сверните
+приложение; тестовый запрос можно повторить из API-клиента или Postman.
+
+### 5. Что уже подключено и что ещё предстоит
+
+Подключены получение FCM-токена, его сохранение на сервере и тестовая
+отправка. Автоматические напоминания о дедлайнах (например, за сутки
+или за час) пока не настроены: для них отдельно добавляется планировщик
+и защита от повторных отправок.
+
+Push следует считать проверенным только после успешного теста на
+физическом Android-устройстве.
+
 ## Сборка APK (Windows PowerShell)
 
 ```powershell
@@ -61,23 +164,3 @@ npm run android:open
 
 Дождитесь Gradle Sync. Включите USB debugging на телефоне, подключите его
 кабелем, подтвердите RSA-запрос и запустите конфигурацию app кнопкой Run.
-
-## Push-уведомления — статус
-
-В текущем исходном коде нет установленного Capacitor Push Notifications
-плагина, регистрации FCM-токена с Android-клиента и серверного отправителя
-Firebase Admin. Существующее поле `users.device_token` само по себе не
-обеспечивает доставку push.
-
-Для полноценной реализации потребуются:
-1. Firebase-проект и Android-приложение с package ID `com.taskflow.app`.
-2. `google-services.json` из Firebase Console в
-   `frontend/android/app/google-services.json` (не коммитить, если файл
-   содержит проектную конфигурацию).
-3. Firebase service account credentials в секретах backend-развёртывания.
-4. Подключение Capacitor push-плагина, runtime-запрос разрешения Android 13+,
-   сохранение FCM-токена на сервере и тест на физическом устройстве.
-5. Серверный планировщик дедлайнов и защита от повторной отправки.
-
-Пока эти шаги не выполнены, не следует считать push-уведомления рабочими.
-Локальная debug-сборка и работа задач не требуют Firebase.
