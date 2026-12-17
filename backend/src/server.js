@@ -2,9 +2,12 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 
+const { initializeFirebase } = require('./services/firebase');
 const authRoutes = require('./routes/auth');
 const taskRoutes = require('./routes/tasks');
 const categoryRoutes = require('./routes/categories');
+
+initializeFirebase();
 
 const app = express();
 // CORS: фронтенд (Vite на :5173) обращается к API напрямую — нужен явный разрешение.
@@ -16,7 +19,6 @@ const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http:
 app.use(
   cors({
     origin(origin, callback) {
-      // Разрешаем запросы без Origin (curl, Postman) и любые мобильные устройства в локальной сети
       if (!origin) return callback(null, true);
       const isLan = /^http:\/\/(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+:\d+$/.test(origin);
       if (allowedOrigins.includes(origin) || isLan) return callback(null, true);
@@ -35,14 +37,10 @@ app.use('/api/auth', authRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/categories', categoryRoutes);
 
-// 404 handler for unknown routes.
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 
-// Centralized error handler: any error propagated from async handlers
-// (or thrown synchronously in middleware) ends up here instead of
-// crashing the process.
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err);
@@ -56,7 +54,6 @@ const server = app.listen(PORT, () => {
   console.log(`TaskFlow API listening on port ${PORT}`);
 });
 
-// Graceful shutdown so open connections are drained instead of killed.
 ['SIGINT', 'SIGTERM'].forEach((signal) => {
   process.on(signal, () => {
     console.log(`${signal} received, shutting down gracefully...`);
@@ -65,5 +62,3 @@ const server = app.listen(PORT, () => {
 });
 
 module.exports = app;
-
-
