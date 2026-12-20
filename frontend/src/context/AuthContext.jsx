@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import { Capacitor } from '@capacitor/core';
+import { PushNotifications } from '@capacitor/push-notifications';
 import * as authApi from '../api/auth';
 import { clearToken, getToken, setToken } from '../api/client';
 
@@ -18,7 +27,6 @@ function readStoredUser() {
 }
 
 export function AuthProvider({ children }) {
-  // Начальное состояние восстанавливаем из localStorage (автологин при перезагрузке)
   const [token, setTokenState] = useState(() => getToken());
   const [user, setUser] = useState(() => readStoredUser());
 
@@ -29,7 +37,6 @@ export function AuthProvider({ children }) {
     setUser(newUser);
   }, []);
 
-  /** Вход по email/паролю; бросает ошибку с axios Error, если не удалось */
   const login = useCallback(
     async ({ email, password }) => {
       const data = await authApi.login({ email, password });
@@ -39,7 +46,6 @@ export function AuthProvider({ children }) {
     [persistSession]
   );
 
-  /** Регистрация нового пользователя с автоматическим входом */
   const register = useCallback(
     async ({ email, password }) => {
       const data = await authApi.register({ email, password });
@@ -49,16 +55,104 @@ export function AuthProvider({ children }) {
     [persistSession]
   );
 
-  /** Выход: очищаем токен и пользователя */
-  const logout = useCallback(() => {
+  // FCM-токен регистрируется после входа и при каждом запуске Android-приложения.
+  useEffect(() => {
+    if (
+      !token ||
+      !Capacitor.isNativePlatform() ||
+      Capacitor.getPlatform() !== 'android'
+    ) {
+      return undefined;
+    }
+
+    let active = true;
+    const listeners = [];
+
+    const setupPushNotifications = async () => {
+      try {
+        const permission = await PushNotifications.checkPermissions();
+        let receivePermission = permission.receive;
+
+        if (receivePermission !== 'granted') {
+          const requested = await PushNotifications.requestPermissions();
+          receivePermission = requested.receive;
+        }
+
+        if (!active || receivePermission !== 'granted') {
+          return;
+        }
+
+        const registrationListener = await PushNotifications.addListener(
+          'registration',
+          async (registration) => {
+            try {
+              await authApi.registerDeviceToken(registration.value);
+              console.info('TaskFlow: FCM device token registered');
+            } catch (error) {
+              console.error(
+                'TaskFlow: could not send FCM token to API',
+                error
+              );
+            }
+          }
+        );
+        listeners.push(registrationListener);
+
+        const errorListener = await PushNotifications.addListener(
+          'registrationError',
+          (error) => {
+            console.error('TaskFlow: FCM registration failed', error);
+          }
+        );
+        listeners.push(errorListener);
+
+        const receivedListener = await PushNotifications.addListener(
+          'pushNotificationReceived',
+          (notification) => {
+            console.info('TaskFlow: push notification received', notification);
+          }
+        );
+        listeners.push(receivedListener);
+
+        const actionListener = await PushNotifications.addListener(
+          'pushNotificationActionPerformed',
+          (event) => {
+            console.info('TaskFlow: notification opened', event);
+          }
+        );
+        listeners.push(actionListener);
+
+        if (active) {
+          await PushNotifications.register();
+        }
+      } catch (error) {
+        console.error('TaskFlow: push notification setup failed', error);
+      }
+    };
+
+    setupPushNotifications();
+
+    return () => {
+      active = false;
+      listeners.forEach((listener) => listener.remove());
+    };
+  }, [token]);
+
+  /** Выход: сначала пытаемся отвязать устройство от аккаунта, затем очищаем сессию. */
+  const logout = useCallback(async () => {
+    try {
+      await authApi.unregisterDeviceToken();
+    } catch (error) {
+      console.warn('TaskFlow: could not unregister device token', error);
+    }
+
     clearToken();
     localStorage.removeItem(USER_KEY);
     setTokenState(null);
     setUser(null);
   }, []);
 
-  // Синхронизация между вкладками: если в другой вкладке вышли из системы —
-  // убираем сессию и здесь
+  // Синхронизация между вкладками.
   useEffect(() => {
     const onStorage = (event) => {
       if (event.key === 'taskflow_token' && !event.newValue) {

@@ -1,7 +1,8 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const { query } = require('../db');
-const { signToken } = require('../middleware/auth');
+const { signToken, authMiddleware } = require('../middleware/auth');
+const { sendPushToToken, isFirebaseConfigured } = require('../services/firebase');
 
 const router = express.Router();
 
@@ -73,6 +74,73 @@ router.post('/login', async (req, res) => {
   } catch (err) {
     console.error('POST /api/auth/login failed:', err);
     return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Сохраняет FCM-токен после авторизации. Токен может обновляться Firebase.
+router.post('/device-token', authMiddleware, async (req, res) => {
+  const deviceToken = req.body?.device_token;
+
+  if (typeof deviceToken !== 'string' || deviceToken.trim().length < 20) {
+    return res.status(400).json({ error: 'A valid device_token is required' });
+  }
+
+  try {
+    await query(
+      'UPDATE users SET device_token = $1 WHERE id = $2',
+      [deviceToken.trim(), req.user.userId]
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/auth/device-token failed:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Удаляет FCM-токен при выходе из аккаунта на этом устройстве.
+router.delete('/device-token', authMiddleware, async (req, res) => {
+  try {
+    await query(
+      'UPDATE users SET device_token = NULL WHERE id = $1',
+      [req.user.userId]
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/auth/device-token failed:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Тестовый маршрут отправляет уведомление только текущему пользователю.
+router.post('/test-notification', authMiddleware, async (req, res) => {
+  if (!isFirebaseConfigured()) {
+    return res.status(503).json({
+      error: 'Firebase Admin is not configured on the server',
+    });
+  }
+
+  try {
+    const result = await query(
+      'SELECT device_token FROM users WHERE id = $1',
+      [req.user.userId]
+    );
+    const deviceToken = result.rows[0]?.device_token;
+
+    if (!deviceToken) {
+      return res.status(404).json({
+        error: 'No device token is registered. Open the Android app and allow notifications.',
+      });
+    }
+
+    const messageId = await sendPushToToken(deviceToken, {
+      title: 'TaskFlow',
+      body: 'Push-уведомления подключены!',
+    });
+
+    return res.json({ success: true, messageId });
+  } catch (err) {
+    console.error('POST /api/auth/test-notification failed:', err);
+    return res.status(500).json({ error: 'Could not send test notification' });
   }
 });
 

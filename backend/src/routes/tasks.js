@@ -16,7 +16,7 @@ const isValidPriority = (value) => {
 router.post('/', async (req, res) => {
   const { title, description, priority, status, deadline, category_id } = req.body || {};
 
-  if (!title || !title.trim()) {
+  if (typeof title !== 'string' || !title.trim()) {
     return res.status(400).json({ error: 'Title is required' });
   }
 
@@ -113,7 +113,13 @@ router.put('/:id', async (req, res) => {
     fields.push(`${column} = $${params.length}`);
   };
 
-  if (title !== undefined) assign('title', title);
+  if (title !== undefined) {
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) {
+      return res.status(400).json({ error: 'Title must contain 1 to 200 characters' });
+    }
+    // Unicode text, including Cyrillic, is supported.
+    assign('title', title.trim());
+  }
   if (description !== undefined) assign('description', description);
   if (priority !== undefined) {
     if (!isValidPriority(priority)) {
@@ -121,7 +127,12 @@ router.put('/:id', async (req, res) => {
     }
     assign('priority', priority);
   }
-  if (status !== undefined) assign('status', status);
+  if (status !== undefined) {
+    if (!['pending', 'done'].includes(status)) {
+      return res.status(400).json({ error: 'Status must be pending or done' });
+    }
+    assign('status', status);
+  }
   if (deadline !== undefined) assign('deadline', deadline);
   if (category_id !== undefined) assign('category_id', category_id);
 
